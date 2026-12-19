@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Parking | Reservations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script>
+try {
+  const preference = localStorage.getItem("parking-theme");
+  document.documentElement.dataset.theme = preference === "dark" || preference === "light"
+    ? preference : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+} catch (_) {
+  document.documentElement.dataset.theme = "light";
+}
+</script>
+<style>
+:root{color-scheme:light;--bg:#f4f6f5;--paper:#fff;--ink:#112a24;--mute:#687b73;--line:#e0e7e3;--green:#167852;--red:#bc4343;--greenbg:#e6f4ea;--redbg:#fce9e7;--gray:#687b73}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Inter,system-ui,sans-serif}button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}header{background:var(--paper);border-bottom:1px solid var(--line)}.bar{max-width:1190px;margin:auto;padding:18px 32px;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-family:"Bricolage Grotesque",sans-serif;font-size:20px;letter-spacing:-.6px}.logo{display:grid;place-items:center;width:37px;height:37px;border-radius:11px;background:#154b38;color:#fff;font-size:25px;font-weight:800}.brand small{display:block;font:10px Inter,sans-serif;letter-spacing:1.7px;color:var(--mute);text-transform:uppercase;margin-top:2px}.connection{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}.dot{width:9px;height:9px;border-radius:50%;background:#9eaaa5;display:inline-block;flex-shrink:0}.dot.on{background:#27a66e;box-shadow:0 0 0 4px #dbf4e5}.dot.wait{background:#e0a33e}.dot.off{background:#d55a53}.wrap{max-width:1190px;margin:auto;padding:35px 32px 28px}.head{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:25px}h1,h2,h3,p{margin:0}h1,h2,h3,.number{font-family:"Bricolage Grotesque",sans-serif}h1{font-size:clamp(30px,4vw,46px);letter-spacing:-1.8px;line-height:1.06}h2{font-size:23px;letter-spacing:-.7px}h3{font-size:19px;letter-spacing:-.4px}.head p,.sub{color:var(--mute);margin-top:7px;line-height:1.5}.btn{background:#154b38;color:#fff;border:1px solid #154b38;padding:11px 17px;border-radius:9px;font-weight:600;white-space:nowrap}.btn.alt{background:var(--paper);color:#154b38;border:1px solid var(--line)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:22px}.stat{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:19px 21px;display:flex;justify-content:space-between;align-items:center}.label{font-size:13px;color:var(--mute);font-weight:500}.number{font-size:48px;letter-spacing:-2px;font-weight:700;line-height:1.05;margin-top:5px}.stat-icon{border-radius:12px;font-size:20px;width:42px;height:42px;display:grid;place-items:center;background:#eef2ef;color:#516b60;font-weight:700}.green{color:var(--green)}.red{color:var(--red)}.stat-icon.green{background:var(--greenbg)}.stat-icon.red{background:var(--redbg)}
+.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr);gap:16px;align-items:start}.panel{background:var(--paper);border:1px solid var(--line);border-radius:17px;padding:21px}.panel-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:19px;gap:12px}.live{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--mute);background:#f0f3f1;padding:6px 9px;border-radius:6px}.map{background:#e9efeb;border:1px solid #dbe4dc;border-radius:13px;padding:17px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.slot{border:2px dashed #a9b7ae;border-radius:10px;min-height:230px;background:#f1f4f1;padding:13px;display:flex;flex-direction:column;align-items:center;gap:12px;position:relative;overflow:hidden}.slot.available{border-color:#74ab88;background:#e4f2e7}.slot.occupied{border-color:#d69c96;background:#f8e9e7}.slot-top{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;font-weight:600}.tag{font-size:11px;border-radius:20px;padding:5px 8px;background:#dfe6e1;color:#52675b;white-space:nowrap}.available .tag{background:#cde9d4;color:#17693f}.occupied .tag{background:#f0d1cd;color:#9a3531}.bay{flex:1;min-height:105px;display:grid;place-items:center;width:100%;position:relative}.bay:before{content:"";position:absolute;inset:9px 11%;border-left:3px solid #fff;border-right:3px solid #fff;border-top:3px solid #fff;border-radius:6px 6px 0 0}.p-symbol{font-family:"Bricolage Grotesque",sans-serif;font-size:70px;font-weight:700;color:#a7b6ac;z-index:1}.available .p-symbol{color:#609d75}.vehicle{display:none;position:relative;width:65px;height:112px;border-radius:19px 19px 14px 14px;background:#566f66;border:3px solid #354a41;box-shadow:0 5px 8px #0002}.vehicle:before{content:"";position:absolute;left:8px;right:8px;top:18px;height:21px;border-radius:7px 7px 3px 3px;background:#b4cbc3}.vehicle:after{content:"";position:absolute;left:8px;right:8px;bottom:12px;height:16px;background:#9ebbb1;border-radius:3px 3px 6px 6px}.vehicle i{position:absolute;background:#718c81;inset:44px 11px 34px;border-radius:4px}.occupied .vehicle{display:block}.occupied .p-symbol{display:none}.sensor{font-size:11px;color:var(--mute);width:100%;text-align:center;margin-top:auto}.leds{display:flex;gap:8px;align-items:center;justify-content:center}.led{width:9px;height:9px;border-radius:50%;background:#b5bdb7}.available .led.g{background:#19a35b;box-shadow:0 0 0 3px #c4e7cc}.occupied .led.r{background:#d64e43;box-shadow:0 0 0 3px #efcbc6}.legend{display:flex;gap:16px;justify-content:center;color:var(--mute);font-size:11px;margin-top:15px;flex-wrap:wrap}.legend span{display:flex;align-items:center;gap:6px}.legend b{display:inline-block;width:9px;height:9px;border-radius:50%}.events{list-style:none;margin:0;padding:0;max-height:244px;overflow:auto}.events li{display:flex;gap:11px;padding:13px 0;border-bottom:1px solid var(--line);align-items:flex-start;font-size:13px;line-height:1.4}.events li:last-child{border:0}.events .logmark{margin-top:5px}.events time{color:var(--mute);display:block;font-size:11px;margin-top:3px}.empty{color:var(--mute);font-size:13px;line-height:1.5;padding:10px 0}.device{margin-top:16px}.detail{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:12px 0;font-size:12px}.detail:first-of-type{margin-top:14px}.detail:last-child{padding-bottom:0}.detail span:first-child{color:var(--mute)}.detail span:last-child{font-weight:600;text-align:right;overflow-wrap:anywhere}.notice{padding:12px 15px;border-radius:9px;background:#edf1ee;color:#53675d;font-size:12px;margin-bottom:16px;line-height:1.5}.demo-controls{display:none;gap:8px;margin-top:14px}.demo-controls.show{display:flex}.demo-controls button{flex:1;font-size:12px}.footer{margin-top:24px;font-size:11px;color:var(--mute);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media(max-width:760px){.bar{padding:15px 17px}.wrap{padding:24px 14px}.layout{grid-template-columns:1fr}.head{align-items:start}.head p{font-size:12px}.stats{gap:8px}.stat{padding:13px;display:block}.number{font-size:37px}.stat-icon{display:none}.panel{padding:15px}.map{padding:9px;gap:8px}.slot{padding:9px;min-height:205px}.slot-top{flex-wrap:wrap}.connection{font-size:11px}.brand{font-size:17px}.brand small{font-size:9px}.btn{font-size:12px;padding:10px 12px}.demo-controls{flex-wrap:wrap}.head{flex-wrap:wrap}}
+
+/* Theme controls and dark palette */
+.theme-button{display:flex;align-items:center;gap:7px;min-width:89px;justify-content:center;transition:background .2s,color .2s;border-color:var(--line);color:var(--ink)}
+.theme-button:hover{background:#e7eeea}
+.theme-button:focus-visible,.btn:focus-visible{outline:2px solid #71bd98;outline-offset:3px}
+.theme-glyph{font-size:16px;line-height:1}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#101715;--paper:#18221e;--ink:#e3efe8;--mute:#9baa9f;--line:#304139;--green:#72dba2;--red:#f0928b;--greenbg:#214634;--redbg:#4d2d2c;--gray:#86968c}
+[data-theme="dark"] .logo{background:#236548;color:white}
+[data-theme="dark"] .btn.alt{color:var(--ink)}
+[data-theme="dark"] .theme-button:hover{background:#273930}
+[data-theme="dark"] .btn:not(.alt){background:#246548;border-color:#337b57}
+[data-theme="dark"] .stat-icon{background:#293c32;color:#c4d4c8}
+[data-theme="dark"] .stat-icon.green{background:var(--greenbg);color:var(--green)}
+[data-theme="dark"] .stat-icon.red{background:var(--redbg);color:var(--red)}
+[data-theme="dark"] .map{background:#111a16;border-color:var(--line)}
+[data-theme="dark"] .slot{background:#1e2b24;border-color:#50675a}
+[data-theme="dark"] .slot.available{background:#1b3426;border-color:#548a66}
+[data-theme="dark"] .slot.occupied{background:#342322;border-color:#96605b}
+[data-theme="dark"] .tag{background:#304338;color:#cbd9ce}
+[data-theme="dark"] .available .tag{background:#294a35;color:#a3e1b3}
+[data-theme="dark"] .occupied .tag{background:#5c3633;color:#ffb4ac}
+[data-theme="dark"] .bay:before{border-color:#ffffff26}
+[data-theme="dark"] .p-symbol{color:#748a7b}
+[data-theme="dark"] .available .p-symbol{color:#6eb884}
+[data-theme="dark"] .live,[data-theme="dark"] .notice{background:#25352d;color:#becec2}
+[data-theme="dark"] .dot.on{box-shadow:0 0 0 4px #244737}
+[data-theme="dark"] .available .led.g{box-shadow:0 0 0 3px #2d533a}
+[data-theme="dark"] .occupied .led.r{box-shadow:0 0 0 3px #673732}
+[data-theme="dark"] .led{background:#687970}
+[data-theme="dark"] .vehicle{background:#6a8178;border-color:#415a4f}
+@media(max-width:480px){.bar{flex-wrap:wrap}.connection{padding-left:2px}.head{margin-bottom:18px}.theme-button{min-width:0}.stat{min-width:0}}
+
+/* Reservation-specific styles */
+.slot.reserved{background:#fff3d9;border-color:#d3a743}
+.reserved .tag{background:#f6dfaa;color:#76530d}
+.reserved .p-symbol{color:#b78725}
+.reserved .led{background:#b8b3a3}
+.reservation-time{font:700 24px "Bricolage Grotesque",sans-serif;color:#8f610e;line-height:1}
+.slot-actions{width:100%;display:flex;gap:7px;justify-content:center}
+.slot-actions button{width:100%}
+.btn:disabled{opacity:.52;cursor:not-allowed}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat-icon.amber{background:#fff1d4;color:#947015}
+.number.amber{color:#a96d0c}.dot.amber{background:#c99532}
+.panel{min-width:0}
+dialog{position:fixed;max-width:min(460px,calc(100% - 24px));width:100%;padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 20px 80px #0004}
+dialog::backdrop{background:#10251c80}
+form label{display:block;font-size:12px;font-weight:600;margin-top:15px}
+input{display:block;width:100%;border:1px solid var(--line);border-radius:8px;padding:11px;margin-top:6px;background:var(--bg);color:var(--ink)}
+input:focus-visible{outline:2px solid #74b58a;outline-offset:1px}
+.form-actions{display:flex;justify-content:end;flex-wrap:wrap;gap:8px;margin-top:20px}
+.hint{font-size:12px;line-height:1.6;color:var(--mute);margin-top:12px}
+.form-message{font-size:13px;line-height:1.5;color:var(--red);margin-top:10px}
+.booking-card{border:1px solid var(--line);border-radius:12px;padding:13px;line-height:1.5;margin:10px 0}
+.booking-card strong{font-size:14px}.booking-card code{display:block;font-size:11px;overflow-wrap:anywhere;margin:8px 0;color:var(--mute)}
+.booking-card button{font-size:12px;padding:7px 10px}
+[data-theme="dark"] .slot.reserved{background:#372e1e;border-color:#9d7841}
+[data-theme="dark"] .reserved .tag{background:#57411b;color:#f9d48c}
+[data-theme="dark"] .reserved .p-symbol,[data-theme="dark"] .reservation-time,[data-theme="dark"] .number.amber{color:#edbf69}
+[data-theme="dark"] .stat-icon.amber{background:#513e24;color:#edbf69}
+@media(max-width:760px){.stat{padding:13px}.number{font-size:34px}.label{font-size:11px}.statistics{gap:6px}.slot{min-height:270px}.slot-actions .btn{font-size:11px;padding:9px 7px}}
+@media(max-width:400px){.stats{gap:6px}.stat{padding:10px}.number{font-size:30px}.slot-top{display:grid}.tag{justify-self:start}}
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="brand"><div class="logo">P</div><div>Smart Parking<small>Reservation dashboard</small></div></div><div class="connection"><i id="brokerDot" class="dot"></i><span id="brokerState">MQTT connecting</span></div></div></header>
+<main class="wrap">
+  <div class="head"><div><h1>Parking overview</h1><p>Find a space and hold it for up to 10 minutes.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cancelOther" class="btn alt" type="button">Cancel booking</button><button id="theme" class="btn alt theme-button" type="button" aria-label="Switch theme"><span id="themeGlyph" class="theme-glyph">☾</span><span id="themeLabel">Dark</span></button></div></div>
+  <div class="notice" id="notice" role="status">Loading current parking status…</div>
+  <section class="stats" aria-label="Parking statistics">
+    <div class="stat"><div><div class="label">Total spaces</div><div class="number">02</div></div><div class="stat-icon">P</div></div>
+    <div class="stat"><div><div class="label">Available</div><div id="available" class="number green">—</div></div><div class="stat-icon green">✓</div></div>
+    <div class="stat"><div><div class="label">Reserved</div><div id="reserved" class="number amber">—</div></div><div class="stat-icon amber">◷</div></div>
+    <div class="stat"><div><div class="label">Occupied</div><div id="occupied" class="number red">—</div></div><div class="stat-icon red">×</div></div>
+  </section>
+  <div class="layout">
+    <section class="panel"><div class="panel-top"><div><h2>Parking area</h2><p class="sub">Reserve an available space before arriving.</p></div><span id="mode" class="live">WAITING</span></div>
+    <div class="map">
+      <div id="slot1" class="slot"><div class="slot-top"><span>Slot 01</span><span class="tag">Unknown</span></div><div class="bay"><span class="p-symbol">?</span><div class="vehicle"><i></i></div></div><div class="leds"><i class="led g"></i><i class="led r"></i></div><div class="sensor">Awaiting sensor reading</div><div class="reservation-time" hidden>10:00</div><div class="slot-actions"><button type="button" class="btn reserve-button" data-slot="1" disabled>Unavailable</button></div></div>
+      <div id="slot2" class="slot"><div class="slot-top"><span>Slot 02</span><span class="tag">Unknown</span></div><div class="bay"><span class="p-symbol">?</span><div class="vehicle"><i></i></div></div><div class="leds"><i class="led g"></i><i class="led r"></i></div><div class="sensor">Awaiting sensor reading</div><div class="reservation-time" hidden>10:00</div><div class="slot-actions"><button type="button" class="btn reserve-button" data-slot="2" disabled>Unavailable</button></div></div>
+    </div><div class="legend"><span><b style="background:#279865"></b>Available</span><span><b style="background:#c99532"></b>Reserved</span><span><b style="background:#d76156"></b>Occupied</span><span><b style="background:#a9b7ae"></b>Unknown</span></div>
+    </section>
+    <aside><section class="panel"><div class="panel-top"><h2>My booking references</h2></div><div id="myBookings" class="empty">No booking references saved on this browser.</div><p class="hint">Keep your booking reference and password. They are required to cancel a reservation.</p></section>
+    <section class="panel device"><h3>Device connection</h3><div class="detail"><span>Controller</span><span>ESP8266 NodeMCU</span></div><div class="detail"><span>Database</span><span id="databaseState">Connecting</span></div><div class="detail"><span>Sensor status</span><span id="deviceState">Unknown</span></div><div class="detail"><span>Last sensor reading</span><span id="lastReading">—</span></div><div class="detail"><span>Broker</span><span id="hostDisplay">Not configured</span></div></section>
+    <section class="panel device"><div class="panel-top"><h3>Recent activity</h3></div><ul id="events" class="events"><li class="empty">Parking changes will appear here.</li></ul></section></aside>
+  </div><div class="footer"><span>Smart Parking · Reservation system</span><span>10-minute holds · Live sensor monitoring</span></div>
+</main>
+<dialog id="reserveDialog"><form id="reserveForm"><h2 id="reserveTitle">Reserve parking space</h2><p class="sub">Your booking automatically expires after 10 minutes.</p><label>Car owner name<input id="ownerName" required minlength="2" maxlength="80" autocomplete="name" placeholder="Enter your name"></label><label>Car registration number<input id="carNumber" required minlength="4" maxlength="25" autocomplete="off" autocapitalize="characters" placeholder="PY 01 AB 1234"></label><label>Booking password<input id="bookingPassword" required type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"></label><p class="hint">Choose a new password for this booking, not your account password. Your name and registration are stored privately with the reservation. Your password is stored as a hash.</p><p id="reserveError" class="form-message" role="alert"></p><div class="form-actions"><button type="button" class="btn alt" id="closeReserve">Back</button><button type="submit" class="btn" id="submitReserve">Confirm reservation</button></div></form></dialog>
+<dialog id="successDialog"><h2>Reservation confirmed</h2><p id="successSummary" class="sub"></p><label>Booking reference<input id="bookingRef" readonly></label><p class="hint">Save this reference and remember your password. The hold is shared across all dashboard users.</p><div class="form-actions"><button type="button" class="btn alt" id="copyRef">Copy reference</button><button type="button" class="btn" id="closeSuccess">Done</button></div><p id="copyMessage" class="hint" role="status"></p></dialog>
+<dialog id="cancelDialog"><form id="cancelForm"><h2>Cancel reservation</h2><p class="sub">Use your booking reference and password.</p><label>Booking reference<input id="cancelRef" required autocomplete="off" placeholder="Enter booking reference"></label><label>Booking password<input id="cancelPassword" required type="password" autocomplete="off" placeholder="Enter booking password"></label><p id="cancelError" class="form-message" role="alert"></p><div class="form-actions"><button type="button" class="btn alt" id="closeCancel">Back</button><button type="submit" class="btn" id="submitCancel">Cancel reservation</button></div></form></dialog>
+<script>
+"use strict";
+
+// EDIT THESE CONFIGURATION VALUES ONCE BEFORE OPENING THE DASHBOARD.
+// Only public/publishable Supabase key and subscribe-only MQTT account here.
+const SUPABASE_CONFIG = {
+  url: "https://oykaegnundpimqtbgwor.supabase.co",
+  key: "sb_publishable_58hvZY8lhkxO2FzWpKnGaw_n79eCXcK"
+};
+const MQTT_CONFIG = {
+  url: "wss://wa0f96f6.ala.asia-southeast1.emqxsl.com:8084/mqtt",
+  username: "pondiselvi",
+  password: "Pondiselvi1234@",
+  baseTopic: "smart-parking"
+};
+const $=id=>document.getElementById(id);
+const configured = obj => Object.values(obj).every(v=>typeof v==="string" && v && !v.includes("YOUR_"));
+const POLL_MS=3000, SENSOR_MAX_AGE=15000;
+const emptySlots=()=>[1,2].map(slot_id=>({slot_id,status:"UNKNOWN",expires_at:null,sensor_at:null}));
+let slots=emptySlots(), lastStates=[null,null], dbReady=false, serverEpoch=0, serverPerf=0, lastDbRead=0, mqttClient=null, mqttWake=0, inflight=null, selectedSlot=null, busy=false, logCount=0;
+let savedBookings=[];
+try{const stored=JSON.parse(localStorage.getItem("parking-reservations")||"[]");if(Array.isArray(stored))savedBookings=stored.filter(x=>typeof x.id==="string" && [1,2].includes(x.slot_id) && Number.isFinite(Date.parse(x.expires_at)));}catch{}
+function persistBookings(){try{localStorage.setItem("parking-reservations",JSON.stringify(savedBookings));}catch{}}
+
+function setTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  $("themeGlyph").textContent=theme==="dark"?"☀":"☾";
+  $("themeLabel").textContent=theme==="dark"?"Light":"Dark";
+  $("theme").setAttribute("aria-label",theme==="dark"?"Switch to light theme":"Switch to dark theme");
+  try{localStorage.setItem("parking-theme",theme);}catch{}
+}
+setTheme(document.documentElement.dataset.theme==="dark"?"dark":"light");
+$("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+
+function serverNow(){return serverEpoch?serverEpoch+performance.now()-serverPerf:Date.now();}
+function current(slot){
+  if(!dbReady||performance.now()-lastDbRead>10000||!slot.sensor_at||serverNow()-Date.parse(slot.sensor_at)>=SENSOR_MAX_AGE)return "UNKNOWN";
+  if(slot.status==="RESERVED" && Date.parse(slot.expires_at)<=serverNow())return "UNKNOWN";
+  return slot.status;
+}
+function countdown(iso){const seconds=Math.max(0,Math.ceil((Date.parse(iso)-serverNow())/1000));return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");}
+function log(message,type=""){
+  if(!logCount)$("events").replaceChildren();
+  const li=document.createElement("li"), dot=document.createElement("i"), div=document.createElement("div"), time=document.createElement("time");
+  dot.className="dot logmark "+type;div.textContent=message;time.textContent=new Date().toLocaleTimeString();div.append(time);li.append(dot,div);$("events").prepend(li);logCount++;while($("events").children.length>10)$("events").lastElementChild.remove();
+}
+function showBookings(){
+  const box=$("myBookings");box.replaceChildren();
+  if(!savedBookings.length){box.textContent="No booking references saved on this browser.";return;}
+  savedBookings.forEach(b=>{
+    const card=document.createElement("div");card.className="booking-card";
+    const name=document.createElement("strong");name.textContent="Slot 0"+b.slot_id;
+    const ref=document.createElement("code");ref.textContent=b.id;
+    const expiry=document.createElement("div");expiry.className="hint";expiry.textContent="Hold until "+new Date(b.expires_at).toLocaleTimeString();
+    const btn=document.createElement("button");btn.type="button";btn.className="btn alt";
+    btn.textContent="Manage / cancel";
+    btn.onclick=()=>openCancel(b.id);
+    card.append(name,ref,expiry,btn);box.append(card);
+  });
+}
+function render(){
+  const states=slots.map(current);
+  const known=states.filter(s=>s!=="UNKNOWN").length;
+  $("available").textContent=known===2?states.filter(s=>s==="AVAILABLE").length:"—";
+  $("reserved").textContent=known===2?states.filter(s=>s==="RESERVED").length:"—";
+  $("occupied").textContent=known===2?states.filter(s=>s==="OCCUPIED").length:"—";
+  slots.forEach((slot,i)=>{
+    const state=states[i], el=$("slot"+slot.slot_id), time=el.querySelector(".reservation-time"), btn=el.querySelector(".reserve-button");
+    el.className="slot "+state.toLowerCase();el.querySelector(".tag").textContent=state[0]+state.slice(1).toLowerCase();
+    el.querySelector(".p-symbol").textContent=state==="UNKNOWN"?"?":state==="RESERVED"?"◷":"P";
+    time.hidden=state!=="RESERVED";if(!time.hidden)time.textContent=countdown(slot.expires_at);
+    el.querySelector(".sensor").textContent=state==="UNKNOWN"?"Waiting for fresh sensor data":state==="OCCUPIED"?"Vehicle detected":state==="RESERVED"?"Held for arrival":"No vehicle detected";
+    btn.textContent=state==="AVAILABLE"?"Reserve slot":state==="RESERVED"?"Reserved":state==="OCCUPIED"?"Occupied":"Unavailable";
+    btn.disabled=busy||state!=="AVAILABLE";
+    if(lastStates[i]!==state){if(state!=="UNKNOWN")log("Slot 0"+slot.slot_id+" is "+state.toLowerCase(),state==="AVAILABLE"?"on":state==="OCCUPIED"?"off":"amber");lastStates[i]=state;}
+  });
+  const freshDb=dbReady&&performance.now()-lastDbRead<10000;
+  $("databaseState").textContent=freshDb?"Synced":"Unavailable";
+  $("deviceState").textContent=known===2?"Online":known?"Partial data":"Unknown";
+  $("mode").textContent=known===2?"LIVE":"WAITING";
+  const latest=Math.max(0,...slots.map(s=>Date.parse(s.sensor_at)||0));
+  $("lastReading").textContent=latest?new Date(latest).toLocaleTimeString():"—";
+  $("notice").textContent=!configured(SUPABASE_CONFIG)?"Configure your Supabase URL and public API key in the HTML source.":!freshDb?"Database unavailable. Booking is temporarily disabled.":known!==2?"Waiting for fresh sensor data from EMQX to Supabase. Only confirmed available spaces may be reserved.":"Live occupancy synchronized with the reservation database.";
+}
+
+// Use the Supabase Data API. Do not expose server keys or the ingest secret.
+async function rpc(name,args={}){
+  const response=await fetch(SUPABASE_CONFIG.url.replace(/\/+$/,"")+"/rest/v1/rpc/"+name,{
+    method:"POST",
+    headers:{"apikey":SUPABASE_CONFIG.key,"Content-Type":"application/json"},
+    body:JSON.stringify(args),
+    signal:AbortSignal.timeout(8000)
+  });
+  if(!response.ok)throw new Error("Database request failed ("+response.status+"). Check the SQL setup, API key and permissions.");
+  return await response.json();
+}
+async function refresh(){
+  if(!configured(SUPABASE_CONFIG)){render();return;}
+  if(inflight)return inflight;
+  inflight=(async()=>{
+    try{
+      const data=await rpc("parking_status");
+      if(!Array.isArray(data.slots)||data.slots.length!==2||!Number.isFinite(Date.parse(data.server_now)))throw new Error("Invalid status response");
+      const next=data.slots.slice().sort((a,b)=>a.slot_id-b.slot_id);
+      if(!next.every((s,i)=>s.slot_id===i+1&&["UNKNOWN","AVAILABLE","RESERVED","OCCUPIED"].includes(s.status)))throw new Error("Invalid slots");
+      slots=next;serverEpoch=Date.parse(data.server_now);serverPerf=performance.now();lastDbRead=serverPerf;dbReady=true;
+    }catch(e){dbReady=false;console.warn(e.message);}finally{inflight=null;render();}
+  })();
+  return inflight;
+}
+
+// MQTT is a lightweight refresh signal; the database owns the booking decision.
+function brokerUI(text,kind){$("brokerState").textContent=text;$("brokerDot").className="dot "+kind;}
+function connectMQTT(){
+  if(!configured(MQTT_CONFIG)){brokerUI("MQTT not configured","wait");return;}
+  if(!window.mqtt){brokerUI("MQTT library unavailable","off");return;}
+  try{
+    const url=new URL(MQTT_CONFIG.url);
+    if(url.protocol!=="wss:")throw new Error("Use wss://");
+    $("hostDisplay").textContent=url.host;
+    const base=MQTT_CONFIG.baseTopic.replace(/\/+$/,"");
+    mqttClient=mqtt.connect(url.href,{username:MQTT_CONFIG.username,password:MQTT_CONFIG.password,clientId:"parking-web-"+Math.random().toString(16).slice(2),clean:true,protocolVersion:4,reconnectPeriod:4000,connectTimeout:10000,keepalive:20});
+    mqttClient.on("connect",()=>{brokerUI("MQTT connected","on");mqttClient.subscribe([base+"/status",base+"/device/status"],{qos:1},(err,g)=>{if(err||!g||g.some(s=>s.qos===128))brokerUI("MQTT subscription denied","off");});});
+    mqttClient.on("message",()=>{clearTimeout(mqttWake);mqttWake=setTimeout(refresh,400);});
+    mqttClient.on("close",()=>brokerUI("MQTT reconnecting","wait"));
+    mqttClient.on("error",()=>brokerUI("MQTT connection error","off"));
+  }catch(e){brokerUI("MQTT configuration error","off");}
+}
+
+function openReserve(id){
+  const slot=slots.find(s=>s.slot_id===id);
+  if(!slot||current(slot)!=="AVAILABLE"||busy)return;
+  selectedSlot=id;$("reserveTitle").textContent="Reserve slot 0"+id;$("reserveForm").reset();$("reserveError").textContent="";$("reserveDialog").showModal();
+}
+document.querySelectorAll(".reserve-button").forEach(b=>b.onclick=()=>openReserve(Number(b.dataset.slot)));
+$("closeReserve").onclick=()=>{if(!busy)$("reserveDialog").close();};
+$("reserveDialog").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
+$("cancelDialog").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
+$("reserveForm").onsubmit=async e=>{
+  e.preventDefault();if(busy)return;
+  busy=true;$("submitReserve").disabled=true;$("closeReserve").disabled=true;$("reserveError").textContent="";render();
+  try{
+    const result=await rpc("parking_reserve",{p_slot_id:selectedSlot,p_owner_name:$("ownerName").value.trim(),p_car_number:$("carNumber").value.trim(),p_password:$("bookingPassword").value});
+    if(!result.ok){$("reserveError").textContent=result.message||"Reservation not accepted.";return;}
+    const record={id:result.reservation_id,slot_id:result.slot_id,expires_at:result.expires_at};
+    savedBookings=[record,...savedBookings.filter(x=>x.id!==record.id)].slice(0,10);persistBookings();showBookings();
+    $("reserveForm").reset();$("reserveDialog").close();
+    $("successSummary").textContent="Slot 0"+record.slot_id+" is held until "+new Date(record.expires_at).toLocaleTimeString()+".";
+    $("bookingRef").value=record.id;$("copyMessage").textContent="";$("successDialog").showModal();
+  }catch(e){$("reserveError").textContent=e.message+" Check the dashboard before retrying; the request may have reached the database.";}
+  finally{if(inflight)await inflight;await refresh();busy=false;$("submitReserve").disabled=false;$("closeReserve").disabled=false;render();}
+};
+$("closeSuccess").onclick=()=>$("successDialog").close();
+$("copyRef").onclick=async()=>{try{await navigator.clipboard.writeText($("bookingRef").value);$("copyMessage").textContent="Reference copied.";}catch{$("bookingRef").select();$("copyMessage").textContent="Select and copy the reference manually.";}};
+function openCancel(ref=""){$("cancelForm").reset();$("cancelRef").value=ref;$("cancelError").textContent="";$("cancelDialog").showModal();}
+$("cancelOther").onclick=()=>openCancel();
+$("closeCancel").onclick=()=>{if(!busy)$("cancelDialog").close();};
+$("cancelForm").onsubmit=async e=>{
+  e.preventDefault();if(busy)return;
+  const id=$("cancelRef").value.trim();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){$("cancelError").textContent="Enter a valid booking reference.";return;}
+  busy=true;$("submitCancel").disabled=true;$("closeCancel").disabled=true;$("cancelError").textContent="";
+  try{
+    const result=await rpc("parking_cancel",{p_reservation_id:id,p_password:$("cancelPassword").value});
+    if(!result.ok){$("cancelError").textContent=result.message||"Cancellation not accepted.";return;}
+    savedBookings=savedBookings.filter(x=>x.id.toLowerCase()!==id.toLowerCase());persistBookings();showBookings();
+    $("cancelForm").reset();$("cancelDialog").close();log("Reservation cancelled","on");
+  }catch(e){$("cancelError").textContent=e.message;}
+  finally{if(inflight)await inflight;await refresh();busy=false;$("submitCancel").disabled=false;$("closeCancel").disabled=false;render();}
+};
+showBookings();render();connectMQTT();refresh();setInterval(refresh,POLL_MS);setInterval(render,1000);
+</script>
+</body></html>
